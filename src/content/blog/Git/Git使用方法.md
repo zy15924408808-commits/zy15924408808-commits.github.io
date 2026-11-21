@@ -2,9 +2,12 @@
 title: Git使用方法
 date: 2026-07-14
 description: Git的基本使用方法
-tags: [嵌入式, Git]
+tags:
+  - 嵌入式
+  - Git
+draft: false
+category: Git
 ---
-
 ## Git工作流程
 
 ![[git-1.png]]
@@ -72,6 +75,12 @@ git add .
 ```bash
 git add main.c
 ```
+
+查看暂存区有哪些文件:
+```bash
+git diff --cached --name-only
+```
+
 ### ④ 提交到本地仓库
 
 ```bash
@@ -95,7 +104,7 @@ git remote -v
 ### ⑥ 第一次推送（建立跟踪关系）
 
 ```bash
-git push -u 别名 main
+git push -u 别名 main(或者master)
 ```
 以后 Git 就知道：
 ```text
