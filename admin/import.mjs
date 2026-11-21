@@ -87,6 +87,12 @@ export async function prepareImport(store, input) {
   // 本地封面路径会在复制图片后转换成网站文件名。
   validateContent(collection, collection === 'projects' ? {...data,image:undefined} : data);
   const entries = await store.listContent(collection);
+  if (collection === 'projects') {
+    const normalizeTitle = title => title.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+    const title = normalizeTitle(data.title);
+    const existing = entries.find(entry => !entry.error && typeof entry.data.title === 'string' && normalizeTitle(entry.data.title) === title);
+    if (existing) throw new AdminError(`已有同标题项目「${existing.data.title}」（${existing.path}）。请在「项目作品」中打开原项目进行编辑，或修改导入文档的标题后再试。`, 409);
+  }
   const occupied = new Set(entries.map(entry => slug(entry.path)));
   const base = slug(input.name.replace(/\.md$/i, '.md')).slice(0,100) || 'imported-article';
   let name = base, count = 2;

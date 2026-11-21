@@ -106,14 +106,19 @@ test('导入 HTTP 接口验证会话，先预览不写入，再保存正文到�
   assert.equal((await store.readContent('projects',result.path)).data.title,'串口打印');
 });
 
-test('项目 Markdown 生成简介并保留技术栈和链接，同名另存不覆盖',async t => {
+test('项目 Markdown 保留项目属性，拦截同标题导入，不同标题的同名文件仍可导入',async t => {
   const {store} = await fixture(t);
   const source = {...article,collection:'projects',name:'README.md',text:'---\nstack: STM32, FreeRTOS\nrepo: https://github.com/test/project\nlink: https://example.test\norder: 3\n---\n# 气象时钟\n\n采集温湿度并显示在屏幕上。\n'};
   const prepared = await prepareImport(store,source);
   assert.equal(prepared.data.description,'采集温湿度并显示在屏幕上。');
   assert.deepEqual(prepared.data.stack,['STM32','FreeRTOS']); assert.equal(prepared.data.draft,undefined);
-  const first = await importArticle(store,source), second = await importArticle(store,source);
-  assert.equal(first.path,'readme.md'); assert.equal(second.path,'readme-2.md');
+  const first = await importArticle(store,source);
+  assert.equal(first.path,'readme.md');
+  await assert.rejects(prepareImport(store,source),{status:409,message:/已有同标题项目/});
+  await assert.rejects(importArticle(store,{...source,name:'改过文件名.md'}),{status:409,message:/已有同标题项目/});
+  assert.deepEqual((await store.listContent('projects')).map(entry => entry.path),[first.path]);
+  const second = await importArticle(store,{...source,text:source.text.replace('# 气象时钟','# 室内温湿度计')});
+  assert.equal(second.path,'readme-2.md');
   const saved = await store.readContent('projects',first.path);
   assert.equal(saved.data.repo,'https://github.com/test/project'); assert.equal(saved.data.order,3);
   assert.equal((await store.listContent('blog')).length,0);
