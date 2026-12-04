@@ -10,10 +10,10 @@ description: ''
 draft: false
 category: FreeRTOS
 ---
-# 1.UART程序层次
+## 1.UART程序层次
 ![1.png](</blog-assets/1-d7111519.png>)
 可以将USART封存为很多层，这样可以在换硬件之后不需要修改用户层面的代码。
-## 例子：
+### 例子：
 我要写一个发送AT命令的程序
 >APP：AT_Send()
 >AT_Send(){ UART_Send(); }
@@ -22,7 +22,7 @@ category: FreeRTOS
 
 ![2.png](</blog-assets/2-cbb99ce3.png>)
 
-# 2. 面向对象
+## 2. 面向对象
 提供一个结构体
 ```c
 struct UART_Revice
@@ -46,8 +46,8 @@ pdev->Init();
 pdev->Send();
 ```
 
-# 3.面向对象封装UART_编写框架
-## 3.1UART_Device.h
+## 3.面向对象封装UART_编写框架
+### 3.1UART_Device.h
 ```c
 #ifndef _UART_DEVICE_H
 #define _UART_DEVICE_H
@@ -64,7 +64,7 @@ struct UART_Device
 >1.这里面使用了函数指针，Init,Send,Recv这三个都是函数指针，就是指向返回值和传入参数相同的函数。
 >2.priv_data是一个私有参数，在Init,Send,Recv这三个函数中的第一个参数是自己的结构体，会在调用这个函数的时候传入自己的结构体这样就可以用结构体里面的私有参数。
 
-## 3.2UART_Device.c
+### 3.2UART_Device.c
 ```c
 static int stm32_uart_init(int baud, int datas, char parity, int stop)
 {
@@ -102,8 +102,8 @@ main()
 ```
 ![3.png](</blog-assets/3-23788d85.png>)
 
-# 4.面向对象封装UART_程序
-## 4.1UART_Device.h
+## 4.面向对象封装UART_程序
+### 4.1UART_Device.h
 
 ```c
 #ifndef _UART_DEVICE_H
@@ -123,7 +123,7 @@ struct UART_Device
 struct UART_Device *GetUARTDevice(char *name);
 #endif /* _UART_DEVICE_H */
 ```
-## 4.2UART_Device.c
+### 4.2UART_Device.c
 ```c
 #include "uart_device.h"
 #include "stm32f1xx_hal.h"
@@ -294,14 +294,14 @@ void StartDefaultTask(void *argument)
 }
 ```
 
-# 5.使用DMA+FreeRTOS队列+信号量
+## 5.使用DMA+FreeRTOS队列+信号量
 >一般在传输多个字节的时候才会开启DMA。
 >HAL_UART_Receive_DMA();使用这个API就是开启DMA接收，但是需要指定接收多少个字节，接收完成就会进入接收完成中断，如果要求接收100字节，但对方只发来1字节，DMA会保持接收状态，等待剩下的99字节。
 
 >所以在使用DMA的时候一般是：DMA+空闲中断接收不定长字符串。使用的是
 >HAL_UARTEx_ReceiveToIdle_DMA()这个API，当接收完成要接收的字符就会进入接收完成中断，当没有接收完成要的接收的字符比如要求接收100字符，但是现在接收了2个字符，之后出现了一个字节的空闲时间，那么就会进入空闲中断。注意这里的接收完成中断和空闲中断使用的是同一个API：HAL_UARTEx_RxEventCallback();
 
-# 6总结
+## 6总结
 >发送：使用HAL_UART_Transmit_IT()这个API发送完成之后就会触发发送完成中断，在发送完成中断中释放信号量，然后在用户代码中等待读取信号量。
 >接收：在初始化的时候使用HAL_UART_Receive_IT()启动中断接收，数据接收完成就会进入中断，在中断中将接收到的数据放入队列，然后在用户代码中读取队列。
 
