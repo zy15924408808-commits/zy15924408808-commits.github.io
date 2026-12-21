@@ -1,0 +1,45 @@
+---
+import { projectMedia, type Project } from '../utils/projects';
+import ProjectArtwork from './ProjectArtwork.astro';
+import Icon from './Icon.astro';
+interface Props {
+  project: Project;
+  compact?: boolean;
+}
+const { project, compact = false } = Astro.props;
+const { title, stack, description, repo } = project.data;
+const { images, thumbnail, video } = projectMedia(project);
+const href = `/projects/${project.slug}`;
+---
+
+<article class:list={['project-card', { compact }]}>
+  <a class="project-cover" href={href} tabindex="-1" aria-hidden="true">
+    <ProjectArtwork src={compact ? thumbnail : images[0] || thumbnail} />
+  </a>
+  <div class="project-copy">
+    <h3><a href={href}>{title}<Icon name="external" size={20} /></a></h3>
+    <p>{description}</p>
+    <div class="chips">{(compact ? stack.slice(0, 4) : stack).map((item) => <span>{item}</span>)}</div>
+    {
+      !compact && (
+        <div class="project-links">
+          <a class="more" href={href}>
+            项目详情 <Icon name="arrow" />
+          </a>
+          {video && (
+            <a href={video} target="_blank" rel="noopener noreferrer">
+              <Icon name="play" />
+              查看演示
+            </a>
+          )}
+          {repo && (
+            <a href={repo} target="_blank" rel="noopener noreferrer">
+              <Icon name="github" />
+              源码
+            </a>
+          )}
+        </div>
+      )
+    }
+  </div>
+</article>

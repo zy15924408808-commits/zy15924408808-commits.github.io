@@ -1,0 +1,45 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { archiveKey, publishedPosts, groupByCategory } from '../utils/blog';
+import PostList from './PostList.astro';
+import Icon from './Icon.astro';
+interface Props {
+  type: 'tags' | 'categories';
+  selected?: string;
+}
+const { type, selected } = Astro.props;
+const isTag = type === 'tags';
+const label = isTag ? '标签' : '分类';
+const posts = await publishedPosts();
+const groups = new Map(groupByCategory(posts));
+if (isTag) {
+  groups.clear();
+  posts.forEach((post) => post.data.tags.forEach((t) => groups.set(t, [...(groups.get(t) || []), post])));
+}
+const title = selected ? `${isTag ? '#' : ''}${selected}` : `文章${label}`;
+---
+
+<BaseLayout {title}>
+  <section class="wrap reading-width page">
+    <a class="return" href={selected ? `/${type}` : '/blog'}
+      ><Icon name="back" />{selected ? `所有${label}` : '返回技术博客'}</a
+    >
+    <h1>{title}</h1>
+    {
+      selected ? (
+        <PostList posts={groups.get(selected) || []} />
+      ) : (
+        <div class="archive-cloud">
+          {[...groups].map(([name, list]) => (
+            <a href={`/${type}/${archiveKey(name)}`}>
+              {isTag ? '#' : ''}
+              {name}
+              <span>{list.length}</span>
+            </a>
+          ))}
+          {!groups.size && <p>暂无{label}。</p>}
+        </div>
+      )
+    }
+  </section>
+</BaseLayout>

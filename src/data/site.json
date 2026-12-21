@@ -8,13 +8,7 @@
       "github": "https://github.com/zy15924408808-commits",
       "bilibili": "https://space.bilibili.com/1820949289"
     },
-    "resume": ""
-  },
-  "giscus": {
-    "repo": "",
-    "repoId": "",
-    "category": "Announcements",
-    "categoryId": ""
+    "resume": "resumes/wind-ace9cd54-0360-41b0-a904-e2c6362bbf50.pdf"
   },
   "nav": [
     {
@@ -22,19 +16,27 @@
       "href": "/"
     },
     {
-      "label": "关于",
-      "href": "/about"
-    },
-    {
-      "label": "项目",
+      "label": "工程项目",
       "href": "/projects"
     },
     {
-      "label": "博客",
+      "label": "创客空间",
+      "href": "/playground"
+    },
+    {
+      "label": "技术博客",
       "href": "/blog"
     },
     {
-      "label": "联系",
+      "label": "生活记录",
+      "href": "/life"
+    },
+    {
+      "label": "关于我",
+      "href": "/about"
+    },
+    {
+      "label": "联系我",
       "href": "/contact"
     }
   ],

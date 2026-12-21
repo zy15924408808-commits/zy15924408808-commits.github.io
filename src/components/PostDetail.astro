@@ -1,0 +1,68 @@
+---
+import Reading from '../layouts/Reading.astro';
+import Icon from './Icon.astro';
+import { type Post, archiveKey, blogSections, journals, postUrl, postCategory } from '../utils/blog';
+interface Props {
+  post: Post;
+  newer: Post | null;
+  older: Post | null;
+}
+const { post, newer, older } = Astro.props;
+const { Content, headings } = await post.render();
+const { title, date, description, tags } = post.data;
+const category = postCategory(post);
+
+const blog = post.collection === 'blog';
+const returnTo =
+  post.collection === 'blog'
+    ? { href: `/blog/${post.data.section}`, label: blogSections[post.data.section] }
+    : { href: `/${post.collection}`, label: journals[post.collection] };
+const cover = post.collection !== 'blog' && post.data.image;
+const minutes = Math.max(1, Math.round(post.body.replace(/\s/g, '').length / 350));
+---
+
+<Reading kind={post.collection} {returnTo} {title} {description} {headings}>
+  <Fragment slot="meta">
+    <div class="post-meta">
+      <time datetime={date.toISOString()}>{date.toLocaleDateString('zh-CN', { dateStyle: 'long' })}</time>
+      {blog ? <a href={`/categories/${archiveKey(category)}`}>{category}</a> : <span>{category}</span>}<span
+        >约 {minutes} 分钟</span
+      >
+    </div>
+    {
+      tags.length > 0 && (
+        <div class="chips">
+          {tags.map((tag) => (blog ? <a href={`/tags/${archiveKey(tag)}`}>#{tag}</a> : <span>#{tag}</span>))}
+        </div>
+      )
+    }
+  </Fragment>
+  {
+    cover && (
+      <button type="button" class="journal-cover" slot="gallery" data-zoom="cover" aria-label="放大封面">
+        <img src={`/blog-assets/${encodeURIComponent(cover)}`} alt={title} />
+      </button>
+    )
+  }
+  <Content />
+  <Fragment slot="after">
+    <nav class="sibling-links">
+      {
+        newer && (
+          <a href={postUrl(newer)}>
+            <Icon name="back" />
+            {newer.data.title}
+          </a>
+        )
+      }
+      {
+        older && (
+          <a href={postUrl(older)}>
+            {older.data.title}
+            <Icon name="arrow" />
+          </a>
+        )
+      }
+    </nav>
+  </Fragment>
+</Reading>

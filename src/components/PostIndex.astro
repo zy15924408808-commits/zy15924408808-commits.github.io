@@ -1,0 +1,181 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PostList from './PostList.astro';
+import Icon from './Icon.astro';
+import {
+  type Section,
+  type Journal,
+  blogSections,
+  journals,
+  fmtDate,
+  groupByCategory,
+  journalPosts,
+  postCategory,
+  postUrl,
+  publishedPosts,
+} from '../utils/blog';
+interface Props {
+  section?: Section;
+  journal?: Journal;
+}
+const { section, journal } = Astro.props;
+const title = journal ? journals[journal] : '技术博客';
+const all = journal ? [] : await publishedPosts();
+const articles = section ? all.filter((post) => post.data.section === section) : all;
+const entries = journal ? await journalPosts(journal) : [];
+const posts = [...articles, ...entries];
+const categories = groupByCategory(posts);
+const tabs = [
+  { label: '全部文章', href: '/blog', count: all.length, active: !section },
+  ...Object.entries(blogSections).map(([key, label]) => ({
+    label,
+    href: `/blog/${key}`,
+    count: all.filter((p) => p.data.section === key).length,
+    active: key === section,
+  })),
+];
+const empty = {
+  playground: { art: 'maker', text: '这里还没有公开的 DIY 作品。', href: '/projects', link: '看看工程项目' },
+  life: { art: 'camera', text: '还没有公开的生活记录。', href: '/about', link: '认识一下我' },
+  debug: { art: 'debug', text: '还没有公开的 Debug 日记。', href: '/blog/notes', link: '阅读技术笔记' },
+  notes: { art: 'debug', text: '还没有公开的技术笔记。', href: '/blog', link: '查看全部文章' },
+  blog: { art: 'debug', text: '还没有公开的文章。', href: '/projects', link: '看看工程项目' },
+}[journal ?? section ?? 'blog'];
+---
+
+<BaseLayout title={section ? `${blogSections[section]} · ${title}` : title}>
+  <section class="wrap reading-width page">
+    <div class="section-heading">
+      <h1>{title}</h1>
+      {
+        !journal && (
+          <div class="archive-links">
+            <>
+              <a href="/categories">分类</a>
+              <a href="/tags">标签</a>
+              <a href="/rss.xml" aria-label="订阅 RSS">
+                <Icon name="rss" />
+              </a>
+            </>
+          </div>
+        )
+      }
+    </div>
+    {
+      journal ? (
+        <p class="journal-intro">
+          {journal === 'playground'
+            ? '玩硬件、做手工，把好奇心变成能拿在手里玩的东西。'
+            : '和家人朋友一起走过的地方，还有日常里想记住的瞬间。'}
+        </p>
+      ) : (
+        <nav class="blog-tabs" aria-label="博客栏目">
+          {tabs.map((tab) => (
+            <a href={tab.href} aria-current={tab.active ? 'page' : undefined}>
+              {tab.label}
+              <span>{tab.count}</span>
+            </a>
+          ))}
+        </nav>
+      )
+    }
+    {
+      posts.length > 0 && (
+        <div class="filter-bar">
+          <div class="filters" role="group" aria-label="筛选分类">
+            <button aria-pressed="true" data-filter="">
+              所有分类
+            </button>
+            {categories.map(([cat, items]) => (
+              <button aria-pressed="false" data-filter={cat}>
+                {cat} {items.length}
+              </button>
+            ))}
+          </div>
+          <label class="lookup">
+            <>
+              <Icon name="search" />
+              <input
+                type="search"
+                id="search-posts"
+                placeholder="搜索标题、标签…"
+                aria-label={`搜索${title}`}
+              />
+            </>
+          </label>
+        </div>
+      )
+    }
+
+    {articles.length > 0 && <PostList posts={articles} />}
+    {
+      entries.length > 0 && (
+        <ul class="journal-grid">
+          {entries.map((post) => {
+            const { title, description, date, image, tags } = post.data;
+            const category = postCategory(post);
+            return (
+              <li
+                data-entry={[title, description, category, ...tags].join(' ').toLowerCase()}
+                data-kind={category}
+              >
+                <a href={postUrl(post)}>
+                  {image && <img loading="lazy" src={`/blog-assets/${encodeURIComponent(image)}`} alt="" />}
+                  <div>
+                    <small>
+                      <time datetime={date.toISOString()}>{fmtDate(date)}</time>
+                      {category !== '未分类' && ` · ${category}`}
+                    </small>
+                    <h2>{title}</h2>
+                    {description && <p>{description}</p>}
+                    {!!tags.length && <small>{tags.map((t) => `#${t}`).join('　')}</small>}
+                  </div>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      )
+    }
+    {
+      !posts.length && (
+        <div class="shelf-empty">
+          <>
+            <img src={`/art/${empty.art}.png`} width="240" height="144" alt="" />
+            <p>{empty.text}</p>
+            <a class="more" href={empty.href}>
+              {empty.link} <Icon name="arrow" size={17} />
+            </a>
+          </>
+        </div>
+      )
+    }
+    <p class="empty" role="status" id="no-matches" hidden>没找到相关内容，试试其他关键词或分类。</p>
+  </section>
+</BaseLayout>
+<script>
+  document.addEventListener('astro:page-load', () => {
+    const search = document.querySelector<HTMLInputElement>('#search-posts');
+    if (!search) return;
+    const buttons = document.querySelectorAll<HTMLButtonElement>('[data-filter]');
+    let category = '';
+    function update() {
+      const term = search!.value.trim().toLowerCase();
+      let count = 0;
+      document.querySelectorAll<HTMLElement>('[data-entry]').forEach((row) => {
+        row.hidden = !(row.dataset.entry?.includes(term) && (!category || row.dataset.kind === category));
+        if (!row.hidden) count++;
+      });
+      document.querySelector<HTMLElement>('#no-matches')!.hidden = count > 0;
+    }
+    buttons.forEach((btn) =>
+      btn.addEventListener('click', () => {
+        category = btn.dataset.filter || '';
+        buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+        update();
+      }),
+    );
+    search.addEventListener('input', update);
+    update();
+  });
+</script>

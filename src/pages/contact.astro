@@ -1,41 +1,63 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import Icon from '../components/Icon.astro';
+import ResumeDownload from '../components/ResumeDownload.astro';
 import { site } from '../config';
-
 const channels = [
-  { label: 'Email', value: site.email, href: site.email ? `mailto:${site.email}` : '' },
-  { label: 'GitHub', value: site.social.github, href: site.social.github },
-  { label: 'Bilibili', value: site.social.bilibili, href: site.social.bilibili },
-]
-  .filter((c) => c.href)
-  .map((c) => ({
-    ...c,
-    value: c.value.replace(/^https?:\/\//, ''),
-  }));
+  { label: '邮箱', icon: 'mail', value: site.email, href: site.email ? `mailto:${site.email}` : '' },
+  { label: 'GitHub', icon: 'github', value: site.social.github, href: site.social.github },
+  { label: 'Bilibili', icon: 'bilibili', value: site.social.bilibili, href: site.social.bilibili },
+] as const;
 ---
 
-<BaseLayout title="联系" description="通过邮箱或社交账号联系我。">
-  <section class="mx-auto max-w-3xl px-6 py-16">
-    <p class="font-mono text-sm text-accent mb-4">$ ./contact.sh</p>
-    <h1 class="text-4xl font-bold mb-3">联系我</h1>
-    <p class="text-ink-dim mb-12">有想法、机会或只是想聊聊嵌入式？欢迎找我。</p>
-
-    <div class="space-y-3">
-      {channels.map((c) => (
-        <a
-          href={c.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="card p-5 flex flex-wrap gap-3 items-center justify-between group break-all"
-        >
-          <span class="font-mono text-sm text-ink-dim">{c.label}</span>
-          <span class="text-ink group-hover:text-accent transition-colors">{c.value}</span>
-        </a>
-      ))}
+<BaseLayout title="联系我">
+  <section class="wrap page contact">
+    <img src="/art/bot.png" width="86" height="114" alt="" />
+    <h1>联系我</h1><p>有想法、机会，或只是想聊聊嵌入式？欢迎找我。</p>
+    <div>
+      {
+        channels
+          .filter((c) => c.href)
+          .map(({ label, icon, value, href }) => (
+            <div class="channel">
+              <a href={href} target={icon === 'mail' ? undefined : '_blank'} rel="noopener noreferrer">
+                <strong>
+                  <Icon name={icon} size={21} />
+                  {label}
+                </strong>
+                <span>{value.replace(/^https?:\/\//, '')}</span>
+                {icon !== 'mail' && <Icon name="external" />}
+              </a>
+              {icon === 'mail' && (
+                <button
+                  class="tool"
+                  id="copy-email"
+                  aria-label="复制邮箱"
+                  title="复制邮箱"
+                  data-value={value}
+                >
+                  <Icon name="copy" />
+                </button>
+              )}
+            </div>
+          ))
+      }
     </div>
-
-    <p class="mt-10 text-sm text-ink-faint">
-      ---
-    </p>
+    <p id="copy-result" role="status"></p>
+    <ResumeDownload />
   </section>
 </BaseLayout>
+<script>
+  document.addEventListener('astro:page-load', () => {
+    const copy = document.querySelector<HTMLButtonElement>('#copy-email');
+    copy?.addEventListener('click', async () => {
+      const status = document.querySelector('#copy-result')!;
+      try {
+        await navigator.clipboard.writeText(copy.dataset.value!);
+        status.textContent = '邮箱已复制';
+      } catch {
+        status.textContent = '请选中邮箱地址，手动复制。';
+      }
+    });
+  });
+</script>

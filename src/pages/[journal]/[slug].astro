@@ -1,0 +1,15 @@
+---
+import PostDetail from '../../components/PostDetail.astro';
+import { type Journal, detailPaths, journals, journalPosts } from '../../utils/blog';
+export async function getStaticPaths() {
+  const groups = await Promise.all(
+    (Object.keys(journals) as Journal[]).map(async (journal) => {
+      const posts = await journalPosts(journal);
+      return detailPaths(posts).map(({ params, props }) => ({ params: { journal, ...params }, props }));
+    }),
+  );
+  return groups.flat();
+}
+---
+
+<PostDetail {...Astro.props} />

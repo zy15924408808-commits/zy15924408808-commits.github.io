@@ -1,101 +1,49 @@
 ---
-import { ViewTransitions } from 'astro:transitions';
+import { ClientRouter } from 'astro:transitions';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import BackToTop from '../components/BackToTop.astro';
 import CodeCopy from '../components/CodeCopy.astro';
 import { site } from '../config';
 import '../styles/global.css';
-import '../styles/experience.css';
-
 interface Props {
   title?: string;
   description?: string;
 }
-
 const { title, description } = Astro.props;
 const pageTitle = title ? `${title} · ${site.name}` : `${site.name} · ${site.tagline}`;
-const pageDesc = description ?? site.intro;
 ---
 
 <!doctype html>
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="generator" content={Astro.generator} />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
-    <meta name="description" content={pageDesc} />
+    <meta name="description" content={description || site.intro} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
-    <ViewTransitions />
-    <!-- 防闪烁：在 DOM 渲染前就应用主题类 -->
+    <link rel="alternate" type="application/rss+xml" href="/rss.xml" title={`${site.name} 的博客`} />
+    <ClientRouter />
     <script is:inline>
-      (function() {
-        var theme = localStorage.getItem('theme') || 'dark';
-        if (theme === 'light') document.documentElement.classList.add('light');
-      })();
+      try {
+        document.documentElement.classList.toggle('dark', localStorage.getItem('theme') === 'dark');
+      } catch {}
+    </script>
+    <script>
+      document.addEventListener('astro:before-swap', (event) => {
+        event.newDocument.documentElement.classList.toggle(
+          'dark',
+          document.documentElement.classList.contains('dark'),
+        );
+      });
     </script>
   </head>
-  <body class="flex min-h-screen flex-col">
+  <body>
+    <a href="#main" class="skip-link">跳到正文</a>
     <Header />
-    <main class="flex-1">
-      <slot />
-    </main>
+    <main id="main"><slot /></main>
     <Footer />
     <BackToTop />
     <CodeCopy />
-    <script>
-      let observer: IntersectionObserver | undefined;
-      function initMotion() {
-        observer?.disconnect();
-        const paused = sessionStorage.getItem('motion-paused') === 'true';
-        document.documentElement.classList.toggle('motion-paused', paused);
-        const toggle = document.querySelector<HTMLButtonElement>('[data-motion-toggle]');
-        const syncToggle = () => {
-          if (!toggle) return;
-          const isPaused = document.documentElement.classList.contains('motion-paused');
-          toggle.setAttribute('aria-pressed', String(isPaused));
-          toggle.textContent = isPaused ? '开启动效' : '暂停动效';
-          toggle.title = isPaused ? '开启电路及光标动画' : '暂停电路及光标动画';
-        };
-        syncToggle();
-        toggle?.addEventListener('click', () => {
-          const isPaused = document.documentElement.classList.toggle('motion-paused');
-          sessionStorage.setItem('motion-paused', String(isPaused));
-          syncToggle();
-        });
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
-        observer = new IntersectionObserver((entries) => {
-          entries.forEach((entry) => {
-            if (!entry.isIntersecting) return;
-            entry.target.classList.remove('reveal-pending');
-            observer?.unobserve(entry.target);
-          });
-        }, { threshold: 0.05 });
-        document.querySelectorAll('[data-reveal], main .card').forEach((item, index) => {
-          if (!(item instanceof HTMLElement)) return;
-          item.style.setProperty('--reveal-delay', `${Math.min(index % 4, 3) * 65}ms`);
-          item.classList.add('reveal-pending');
-          observer?.observe(item);
-        });
-      }
-      document.addEventListener('astro:page-load', initMotion);
-      document.addEventListener('astro:before-swap', () => observer?.disconnect());
-      document.addEventListener('astro:before-swap', (event) => {
-        event.newDocument.documentElement.classList.toggle('light', document.documentElement.classList.contains('light'));
-      });
-      window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', (event) => {
-        if (event.matches) {
-          observer?.disconnect();
-          document.querySelectorAll('.reveal-pending').forEach(item => item.classList.remove('reveal-pending'));
-        }
-      });
-    </script>
   </body>
 </html>

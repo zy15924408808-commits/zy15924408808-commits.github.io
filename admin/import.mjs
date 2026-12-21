@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import yaml from 'js-yaml';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { visit } from 'unist-util-visit';
-import { AdminError, relativeName, safePath, slug, hash, validateContent, decodeUpload } from './lib.mjs';
+import { AdminError, articles, blogSections, relativeName, safePath, slug, hash, validateContent, decodeUpload } from './lib.mjs';
 
 const imageType = /\.(png|jpe?g|gif|webp|avif)$/i;
 const cleanPath = value => value.replace(/\\/g, '/');
@@ -46,7 +46,8 @@ export function imageReferences(body) {
 
 export async function prepareImport(store, input) {
   const collection = input?.collection ?? 'blog';
-  if (!['blog', 'projects'].includes(collection)) throw new AdminError('只支持导入博客文章或项目介绍。');
+  if (![...articles, 'projects'].includes(collection)) throw new AdminError('只支持导入技术博客、创客作品、生活记录或工程项目。');
+  const hasCover = collection !== 'blog';
   if (!input || typeof input.name !== 'string' || !/\.md$/i.test(input.name) || filename(input.name) !== input.name) throw new AdminError('请选择一个 .md 格式的 Markdown 文章。');
   if (typeof input.text !== 'string' || input.text.length > 2_000_000 || input.text.includes('\0')) throw new AdminError('文章内容无效或超过 2 MB，请使用 UTF-8 编码的 Markdown 文件。');
   let body = input.text.replace(/^\uFEFF/, ''), data = {}, notes = [];
@@ -61,7 +62,8 @@ export async function prepareImport(store, input) {
   let heading;
   visit(fromMarkdown(body), 'heading', node => { if (!heading && node.depth === 1) heading = plain(node); });
   data.title = typeof data.title === 'string' && data.title.trim() ? data.title.trim() : heading || input.name.slice(0, -3);
-  if (collection === 'blog') {
+  if (articles.includes(collection)) {
+    if (collection === 'blog') data.section = input.section ?? data.section ?? 'notes';
     const today = /^\d{4}-\d{2}-\d{2}$/.test(input.date || '') ? input.date : new Date().toISOString().slice(0,10);
     if (typeof data.date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(data.date)) data.date = data.date.slice(0,10);
     else { data.date = today; notes.push('原文没有有效日期，使用所选文件的修改日期。'); }
@@ -81,25 +83,26 @@ export async function prepareImport(store, input) {
       data.description = (paragraph || data.title).slice(0,240);
       notes.push('已从正文生成项目简介，可以在导入后修改。');
     }
-    if (data.image != null && typeof data.image !== 'string') throw new AdminError('项目封面应为图片路径。');
   }
+  if (hasCover && data.image != null && typeof data.image !== 'string') throw new AdminError('封面应为图片路径。');
   if ('slug' in data) { delete data.slug; notes.push('使用新文件名生成网址，保留原文章。'); }
   // 本地封面路径会在复制图片后转换成网站文件名。
-  validateContent(collection, collection === 'projects' ? {...data,image:undefined} : data);
+  validateContent(collection, hasCover ? {...data,image:undefined} : data);
   const entries = await store.listContent(collection);
   if (collection === 'projects') {
     const normalizeTitle = title => title.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
     const title = normalizeTitle(data.title);
     const existing = entries.find(entry => !entry.error && typeof entry.data.title === 'string' && normalizeTitle(entry.data.title) === title);
-    if (existing) throw new AdminError(`已有同标题项目「${existing.data.title}」（${existing.path}）。请在「项目作品」中打开原项目进行编辑，或修改导入文档的标题后再试。`, 409);
+    if (existing) throw new AdminError(`已有同标题项目「${existing.data.title}」（${existing.path}）。请在「工程项目」中打开原项目进行编辑，或修改导入文档的标题后再试。`, 409);
   }
   const occupied = new Set(entries.map(entry => slug(entry.path)));
+  if (collection === 'blog') for (const key of blogSections) occupied.add(key);
   const base = slug(input.name.replace(/\.md$/i, '.md')).slice(0,100) || 'imported-article';
   let name = base, count = 2;
   while (occupied.has(name)) name = `${base}-${count++}`;
   const destination = `${name}.md`; relativeName(destination, '.md');
   const references = imageReferences(body);
-  if (collection === 'projects' && data.image) references.push({url:data.image,cover:true});
+  if (hasCover && data.image) references.push({url:data.image,cover:true});
   return {collection, data, body, path:destination, notes, references};
 }
 
@@ -125,10 +128,10 @@ export async function importArticle(store, input) {
   const needed = new Map(), missing = [], replacements = [];
   for (const ref of prepared.references) {
     if (ref.cover) {
-      const name = decoded(ref.url.replace(/^\/projects\//, ''));
+      const name = decoded(ref.url.startsWith(`/${bucket}/`) ? ref.url.slice(bucket.length + 2) : ref.url);
       try {
         relativeName(name);
-        if (!name.includes('/') && imageType.test(name) && (await fs.stat(await safePath(store.root,'public/projects/' + name))).isFile()) { prepared.data.image = name; continue; }
+        if (!name.includes('/') && imageType.test(name) && (await fs.stat(await safePath(store.root,`public/${bucket}/` + name))).isFile()) { prepared.data.image = name; continue; }
       } catch {}
     }
     // 网站中已有的素材可直接继续使用。

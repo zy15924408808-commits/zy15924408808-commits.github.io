@@ -1,22 +1,21 @@
 import { defineCollection, z } from 'astro:content';
 
-// 博客文章集合：你在 Obsidian 写的 .md 文件放进 src/content/blog/ 即可
+// 三种按日期发布的内容共用基础字段，分类和博客子栏目相互独立。
+const article = z.object({
+  title: z.string(),
+  date: z.coerce.date(),
+  description: z.string().optional(),
+  tags: z.array(z.string()).default([]),
+  category: z.string().optional(),
+  draft: z.boolean().default(false),
+});
 const blog = defineCollection({
   type: 'content',
-  schema: z.object({
-    title: z.string(),
-    // 文章日期，建议 Obsidian 里写 date: 2026-06-19
-    date: z.coerce.date(),
-    // 可选：一句话摘要，显示在博客列表
-    description: z.string().optional(),
-    // 可选：标签，例如 [嵌入式, C语言, RTOS]
-    tags: z.array(z.string()).default([]),
-    // 可选：手动指定分类，覆盖文件夹推断出的分类
-    category: z.string().optional(),
-    // 可选：设为 true 可隐藏（草稿）
-    draft: z.boolean().default(false),
-  }),
+  schema: article.extend({ section: z.enum(['notes', 'debug']).default('notes') }),
 });
+const journal = article.extend({ image: z.string().optional() });
+const playground = defineCollection({ type: 'content', schema: journal });
+const life = defineCollection({ type: 'content', schema: journal });
 
 // 项目集合：每个项目一个 .md 文件，放进 src/content/projects/
 const projects = defineCollection({
@@ -55,4 +54,4 @@ const awards = defineCollection({
   }),
 });
 
-export const collections = { blog, projects, awards };
+export const collections = { blog, projects, playground, life, awards };

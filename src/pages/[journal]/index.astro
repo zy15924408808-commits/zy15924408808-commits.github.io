@@ -1,0 +1,9 @@
+---
+import PostIndex from '../../components/PostIndex.astro';
+import { type Journal, journals } from '../../utils/blog';
+export function getStaticPaths() {
+  return (Object.keys(journals) as Journal[]).map((journal) => ({ params: { journal }, props: { journal } }));
+}
+---
+
+<PostIndex journal={Astro.props.journal} />

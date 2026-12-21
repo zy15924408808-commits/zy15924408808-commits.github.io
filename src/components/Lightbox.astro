@@ -1,0 +1,76 @@
+---
+import Icon from './Icon.astro';
+---
+
+<dialog id="lightbox" aria-labelledby="lightbox-caption">
+  <button type="button" class="tool dismiss" aria-label="关闭图片"><Icon name="close" size={23} /></button>
+  <button type="button" class="tool previous" aria-label="上一张"><Icon name="back" size={22} /></button>
+  <figure>
+    <div class="photo contain"><img alt="" /></div><figcaption id="lightbox-caption" aria-live="polite">
+    </figcaption>
+  </figure>
+  <button type="button" class="tool forward" aria-label="下一张"><Icon name="arrow" size={22} /></button>
+</dialog>
+<script>
+  import { turns } from '../utils/orientation';
+  document.addEventListener('astro:page-load', () => {
+    const box = document.querySelector<HTMLDialogElement>('#lightbox');
+    if (!box) return;
+    const image = box.querySelector('img')!;
+    const caption = box.querySelector('figcaption')!;
+    const photos = [...document.querySelectorAll<HTMLElement>('[data-zoom], .prose-tech img')];
+    let group: HTMLElement[] = [];
+    let current = 0;
+    function show(index: number) {
+      current = (index + group.length) % group.length;
+      const entry = group[current];
+      const pic = entry instanceof HTMLImageElement ? entry : entry.querySelector('img')!;
+      image.src = pic.src;
+      image.alt = pic.alt || '查看图片';
+      image.dataset.turn = pic.dataset.turn || '';
+      caption.textContent = `${image.alt}　${current + 1} / ${group.length}`;
+      if (!box!.open) box!.showModal();
+    }
+    photos.forEach((el) => {
+      const inline = el instanceof HTMLImageElement;
+      if (inline) {
+        if (el.closest('a')) return;
+        el.tabIndex = 0;
+        el.setAttribute('role', 'button');
+        el.setAttribute('aria-label', `放大图片 ${el.alt}`);
+        const turn = Object.entries(turns).find(
+          ([path]) => new URL(path, location.origin).pathname === new URL(el.src).pathname,
+        )?.[1];
+        if (turn) {
+          el.dataset.turn = String(turn);
+          const frame = document.createElement('span');
+          frame.className = 'photo contain turned';
+          el.before(frame);
+          frame.append(el);
+        }
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            el.click();
+          }
+        });
+      }
+      el.addEventListener('click', () => {
+        group = photos.filter((item) => item.dataset.zoom === el.dataset.zoom && !item.closest('a'));
+        box
+          .querySelectorAll<HTMLButtonElement>('.previous,.forward')
+          .forEach((button) => (button.hidden = group.length < 2));
+        show(group.indexOf(el));
+      });
+    });
+    box.querySelector('.previous')?.addEventListener('click', () => show(current - 1));
+    box.querySelector('.forward')?.addEventListener('click', () => show(current + 1));
+    box.addEventListener('click', (e) => {
+      if (e.target === box || (e.target as Element).closest('.dismiss')) box.close();
+    });
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') show(current - 1);
+      if (e.key === 'ArrowRight') show(current + 1);
+    });
+  });
+</script>

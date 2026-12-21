@@ -8,7 +8,10 @@ export class AdminError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
 export const hash = value => createHash('sha256').update(value).digest('hex');
-const collections = ['blog', 'projects', 'awards'];
+export const articles = ['blog', 'playground', 'life'];
+export const collections = [...articles, 'projects', 'awards'];
+export const blogSections = ['notes', 'debug'];
+const choicesFile = '.admin-local/choices.json';
 const buckets = ['blog-assets', 'projects', 'certs', 'resumes'];
 export function relativeName(value, extension) {
   if (typeof value !== 'string' || value.length > 220 || value.includes('\\')) throw new AdminError('文件路径不合法。');
@@ -57,7 +60,8 @@ export function validateContent(collection, data) {
   requiredString(data.title, '标题', 300);
   for (const key of ['description', 'category', 'image', 'repo', 'link', 'issuer', 'level']) optionalString(data[key], key);
   if (collection === 'projects') requiredString(data.description, '项目简介');
-  if (collection === 'blog') { date(data.date, true); if (data.draft !== undefined && typeof data.draft !== 'boolean') throw new AdminError('草稿状态格式错误。'); }
+  if (collection === 'blog' && data.section !== undefined && !blogSections.includes(data.section)) throw new AdminError('博客栏目请选择技术笔记或 Debug日记。');
+  if (articles.includes(collection)) { date(data.date, true); if (data.draft !== undefined && typeof data.draft !== 'boolean') throw new AdminError('草稿状态格式错误。'); }
   if (collection === 'awards') date(data.date);
   for (const key of ['tags', 'stack']) if (data[key] !== undefined && (!Array.isArray(data[key]) || data[key].some(item => typeof item !== 'string'))) throw new AdminError(`${key} 必须是文字列表。`);
   if (data.order !== undefined && (typeof data.order !== 'number' || !Number.isFinite(data.order))) throw new AdminError('排序必须是数字。');
@@ -65,7 +69,7 @@ export function validateContent(collection, data) {
   if (data.image) { relativeName(data.image); if (data.image.includes('/')) throw new AdminError('封面只需填写图片文件名。'); }
 }
 export function validateSettings(data) {
-  if (!data?.site || !data?.about || !data?.giscus || !Array.isArray(data.nav)) throw new AdminError('站点配置不完整。');
+  if (!data?.site || !data?.about || !Array.isArray(data.nav)) throw new AdminError('站点配置不完整。');
   requiredString(data.site.name, '名字', 100);
   for (const key of ['tagline', 'intro', 'email', 'resume']) if (typeof data.site[key] !== 'string') throw new AdminError(`${key} 必须是文字。`);
   if (data.site.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.site.email)) throw new AdminError('邮箱格式不正确。');
@@ -76,7 +80,6 @@ export function validateSettings(data) {
   if (!Array.isArray(data.about.skills) || data.about.skills.some(s => typeof s.group !== 'string' || !Array.isArray(s.items) || s.items.some(i => typeof i !== 'string'))) throw new AdminError('技能栈格式错误。');
   if (!Array.isArray(data.about.timeline) || data.about.timeline.some(t => ['time', 'title', 'desc'].some(k => typeof t[k] !== 'string'))) throw new AdminError('经历格式错误。');
   for (const n of data.nav) { requiredString(n.label, '导航名称', 100); if (typeof n.href !== 'string' || !/^\/(?!\/)/.test(n.href) || /[\s\\]/.test(n.href)) throw new AdminError('导航链接应为 /about 这样的站内路径。'); }
-  for (const key of ['repo', 'repoId', 'category', 'categoryId']) if (typeof data.giscus[key] !== 'string') throw new AdminError('评论配置必须是文字。');
 }
 export function parseContent(raw) {
   const match = raw.replace(/^\uFEFF/, '').match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
@@ -112,7 +115,62 @@ export class Store {
     const backup = await safePath(this.root, `.admin-backups/${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}/${relative}`);
     await fs.mkdir(path.dirname(backup), { recursive: true }); await fs.writeFile(backup, bytes);
   }
-  async saveSettings(data, version) { validateSettings(data); return this.save('src/data/site.json', JSON.stringify(data, null, 2) + '\n', version); }
+  async saveSettings(data, version, resumeUpload) {
+    validateSettings(data);
+    const current = await this.readSettings();
+    if (current.version !== version) throw new AdminError('文件已在其他窗口或编辑器中改动，请刷新后再保存。', 409);
+    const previous = current.data.site.resume;
+    const next = structuredClone(data);
+    const saveConfig = () => this.save('src/data/site.json', JSON.stringify(next, null, 2) + '\n', version);
+    if (!resumeUpload && previous === next.site.resume) return saveConfig();
+
+    // 确认保存后才写入公开目录。公开文件名不沿用可能含有姓名、手机号的原文件名。
+    const bytes = resumeUpload && decodeUpload({ ...resumeUpload, bucket: 'resumes' });
+    if (bytes) next.site.resume = `resumes/wind-${randomUUID()}.pdf`;
+    else if (next.site.resume) {
+      const target = await safePath(this.root, `public/${next.site.resume}`);
+      if (!(await fs.stat(target).catch(() => null))?.isFile()) throw new AdminError('简历文件不存在，请重新选择 PDF。');
+    }
+
+    // 只收回此入口生成的旧文件。手工放入 public 或素材库的文件不随切换而删除。
+    const managed = /^resumes\/wind-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.pdf$/.test(previous);
+    const oldPath = managed && await safePath(this.root, `public/${previous}`);
+    const old = oldPath && await fs.readFile(oldPath).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (old) await this.backup(`public/${previous}`, old);
+    if (bytes) await this.save(`public/${next.site.resume}`, bytes, null);
+    let removed = false;
+    try {
+      if (old) { await fs.unlink(oldPath); removed = true; }
+      return await saveConfig();
+    } catch (error) {
+      if (bytes) await fs.unlink(await safePath(this.root, `public/${next.site.resume}`));
+      if (removed) await this.save(`public/${previous}`, old, null);
+      throw error;
+    }
+  }
+  // 常用选项是本机编辑偏好，不写入公开站点配置。按单个选项增删，避免覆盖其他窗口的改动。
+  async readChoices() {
+    const target = await safePath(this.root, choicesFile);
+    const raw = await fs.readFile(target, 'utf8').catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+    return raw === null ? { data: {}, version: null } : { data: JSON.parse(raw), version: hash(raw) };
+  }
+  async changeChoice({ collection, field, value, remove = false }) {
+    const fields = collection === 'projects' ? ['stack', 'description'] : articles.includes(collection) ? ['category', 'tags', 'description'] : [];
+    if (!fields.includes(field) || typeof remove !== 'boolean') throw new AdminError('不支持的选项类型。');
+    requiredString(value, '选项', field === 'description' ? 2000 : 100);
+    value = value.trim();
+    if (['tags', 'stack'].includes(field) && /[,，\r\n]/.test(value)) throw new AdminError('每次请添加一个标签。');
+    const { data, version } = await this.readChoices();
+    const group = data[collection] ??= {};
+    const list = group[field] ?? [];
+    if (list.includes(value) === remove) {
+      group[field] = remove ? list.filter(item => item !== value) : [value, ...list];
+      await this.save(choicesFile, JSON.stringify(data, null, 2) + '\n', version);
+    }
+    return data;
+  }
   async readContent(collection, name) {
     const raw = await fs.readFile(await this.contentPath(collection, name), 'utf8');
     return { collection, path: name, ...parseContent(raw), version: hash(raw) };
@@ -131,6 +189,7 @@ export class Store {
     if (typeof body !== 'string' || body.length > 2_000_000) throw new AdminError('正文格式错误或超过 2 MB。');
     const nextSlug = slug(name);
     if (!nextSlug) throw new AdminError('文件名需要包含文字或数字。');
+    if (collection === 'blog' && blogSections.includes(nextSlug)) throw new AdminError('notes 和 debug 是博客栏目网址，请换一个文件名。', 409);
     const all = await this.listContent(collection);
     if (all.some(entry => entry.path !== name && slug(entry.path) === nextSlug)) throw new AdminError('这个文件名生成的网址已被其他内容使用，请换一个文件名。', 409);
     const raw = `---\n${yaml.dump(data, { schema: yaml.JSON_SCHEMA, lineWidth: -1, noRefs: true })}---\n${body}`;

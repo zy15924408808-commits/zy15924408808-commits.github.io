@@ -1,44 +1,64 @@
 ---
-import BaseLayout from '../../layouts/BaseLayout.astro';
-import { getCollection } from 'astro:content';
-
+import Reading from '../../layouts/Reading.astro';
+import Icon from '../../components/Icon.astro';
+import ProjectArtwork from '../../components/ProjectArtwork.astro';
+import { sortedProjects, projectMedia } from '../../utils/projects';
 export async function getStaticPaths() {
-  const projects = await getCollection('projects');
-  return projects.map((p) => ({
-    params: { slug: p.slug },
-    props: { project: p },
+  const projects = await sortedProjects();
+  return projects.map((project, i) => ({
+    params: { slug: project.slug },
+    props: { project, next: projects.length > 1 ? projects[(i + 1) % projects.length] : null },
   }));
 }
-
-const { project } = Astro.props;
-const { Content } = await project.render();
-const { title, description, stack, repo, link } = project.data;
+const { project, next } = Astro.props;
+const { title, description, repo, stack } = project.data;
+const { images, video } = projectMedia(project);
+const { Content, headings } = await project.render();
 ---
 
-<BaseLayout title={title} description={description}>
-  <article class="mx-auto max-w-3xl px-6 py-16">
-    <a href="/projects" class="font-mono text-sm text-ink-dim hover:text-accent transition-colors">← 返回项目</a>
-
-    <h1 class="text-3xl sm:text-4xl font-bold mt-6">{title}</h1>
-    <p class="mt-3 text-lg text-ink-dim">{description}</p>
-
-    <div class="mt-5 flex flex-wrap items-center gap-2">
-      {stack.map((s) => (
-        <span class="font-mono text-xs text-accent/80 bg-accent/5 border border-accent/20 rounded px-2 py-0.5">{s}</span>
-      ))}
-    </div>
-
-    {(repo || link) && (
-      <div class="mt-5 flex items-center gap-4 text-sm">
-        {repo && <a href={repo} target="_blank" rel="noopener noreferrer" class="text-accent hover:underline underline-offset-4">代码仓库 ↗</a>}
-        {link && <a href={link} target="_blank" rel="noopener noreferrer" class="text-accent hover:underline underline-offset-4">在线演示 ↗</a>}
+<Reading kind="projects" {title} {description} {headings}>
+  <Fragment slot="meta">
+    <p>{description}</p>
+    <div class="chips">{stack.map((s) => <span>{s}</span>)}</div>
+    {
+      (video || repo) && (
+        <div class="actions">
+          {video && (
+            <a class="btn primary" href={video} target="_blank" rel="noopener noreferrer">
+              <Icon name="play" />
+              查看演示
+            </a>
+          )}
+          {repo && (
+            <a class="btn" href={repo} target="_blank" rel="noopener noreferrer">
+              <Icon name="github" />
+              代码仓库
+            </a>
+          )}
+        </div>
+      )
+    }
+  </Fragment>
+  {
+    images.length > 0 && (
+      <div slot="gallery" class="gallery">
+        {images.map((src, i) => (
+          <button type="button" data-zoom="project" aria-label={`放大项目图片 ${i + 1}`}>
+            <ProjectArtwork src={src} alt={title} fit="contain" />
+          </button>
+        ))}
       </div>
-    )}
-
-    <hr class="border-line my-8" />
-
-    <div class="prose-tech">
-      <Content />
-    </div>
-  </article>
-</BaseLayout>
+    )
+  }
+  <Content />
+  {
+    next && (
+      <nav slot="after" class="sibling-links">
+        <a href={`/projects/${next.slug}`}>
+          下一个项目　{next.data.title}
+          <Icon name="arrow" />
+        </a>
+      </nav>
+    )
+  }
+</Reading>

@@ -1,0 +1,34 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import Icon from './Icon.astro';
+interface Props {
+  entries: CollectionEntry<'awards'>[];
+}
+const { entries } = Astro.props;
+---
+
+<ul class="awards-list">
+  {
+    entries.map(({ data: a }) => (
+      <li>
+        <div>
+          <h3>{a.title}</h3>
+          {(a.date || a.issuer) && (
+            <p>
+              {[a.issuer, a.date?.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long' })]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+        </div>
+        <span>{a.level}</span>
+        {a.image && (
+          <button data-zoom="cert" aria-label={`查看证书：${a.title}`}>
+            <img src={`/certs/${a.image}`} alt={a.title} loading="lazy" />
+            证书 <Icon name="external" size={15} />
+          </button>
+        )}
+      </li>
+    ))
+  }
+</ul>

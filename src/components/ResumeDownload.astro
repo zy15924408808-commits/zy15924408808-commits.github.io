@@ -1,0 +1,17 @@
+---
+import { existsSync } from 'node:fs';
+import { site } from '../config';
+import Icon from './Icon.astro';
+
+const file = site.resume;
+const available = file && existsSync(`public/${file}`);
+const url = `/${file.split('/').map(encodeURIComponent).join('/')}`;
+---
+
+{
+  available && (
+    <a class="btn" href={url} download={`${site.name}-简历.pdf`} data-astro-reload>
+      <Icon name="download" />下载简历 PDF
+    </a>
+  )
+}

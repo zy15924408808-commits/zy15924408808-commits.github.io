@@ -7,7 +7,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createMarkdownProcessor } from '@astrojs/markdown-remark';
 import { remarkObsidian } from '../src/plugins/remark-obsidian.mjs';
-import { AdminError, Store, Publisher, safePath, relativeName } from './lib.mjs';
+import { AdminError, Store, Publisher, collections, safePath, relativeName } from './lib.mjs';
 import { prepareImport, importArticle } from './import.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
@@ -80,8 +80,9 @@ export function createAdmin({ root = path.resolve(directory, '..'), publisher = 
       if (route.startsWith('/api/')) {
         if (request.method !== 'GET' && request.headers['x-admin-token'] !== token) fail('后台会话已失效，请刷新页面。', 403);
         if (route === '/api/health' && request.method === 'GET') return json({ app: 'wind-studio', status: 'ok', root: path.resolve(root), pid: process.pid });
-        if (route === '/api/bootstrap' && request.method === 'GET') return json({ token, settings: await store.readSettings(), content: Object.fromEntries(await Promise.all(['blog', 'projects', 'awards'].map(async c => [c, await store.listContent(c)]))), git: await publisher.status(), media: await store.media() });
-        if (route === '/api/settings' && request.method === 'PUT') return json(await locked(async () => { const body = await jsonBody(request); return { version: await store.saveSettings(body.data, body.version) }; }));
+        if (route === '/api/bootstrap' && request.method === 'GET') return json({ token, settings: await store.readSettings(), choices: (await store.readChoices()).data, content: Object.fromEntries(await Promise.all(collections.map(async c => [c, await store.listContent(c)]))), git: await publisher.status(), media: await store.media() });
+        if (route === '/api/choices' && request.method === 'POST') return json(await locked(async () => store.changeChoice(await jsonBody(request))));
+        if (route === '/api/settings' && request.method === 'PUT') return json(await locked(async () => { const body = await jsonBody(request); return { version: await store.saveSettings(body.data, body.version, body.resumeUpload) }; }));
         if (route === '/api/content' && request.method === 'GET') return json(await store.readContent(url.searchParams.get('collection'), url.searchParams.get('path')));
         if (route === '/api/content' && request.method === 'POST') return json(await locked(async () => ({ version: await store.writeContent(await jsonBody(request)) })));
         if (route === '/api/content' && request.method === 'DELETE') return json(await locked(async () => { const body = await jsonBody(request); await store.deleteContent(body.collection, body.path, body.version); return { ok: true }; }));
@@ -97,7 +98,7 @@ export function createAdmin({ root = path.resolve(directory, '..'), publisher = 
           markdown ??= createMarkdownProcessor({ remarkPlugins: [remarkObsidian], shikiConfig: { theme: 'github-dark', wrap: true } });
           const rendered = await (await markdown).render(body);
           const previewUrl = `/markdown-preview/${randomUUID()}`;
-          previews.set(previewUrl, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{font:14px/1.9 system-ui,sans-serif;background:#141a16;color:#c8d8cc;margin:24px;overflow-wrap:anywhere}h1,h2,h3{color:#e1ede4;line-height:1.5}a{color:#b6e6b9}img{max-width:100%;border-radius:6px}pre{padding:16px;border-radius:7px;overflow:auto}code{font-family:Consolas,monospace;font-size:12px}blockquote{border-left:3px solid #91b399;padding-left:16px;color:#8ea896}table{border-collapse:collapse}td,th{border:1px solid #3b4b40;padding:7px}hr{border:0;border-top:1px solid #3b4b40}</style></head><body>${rendered.code}</body></html>`);
+          previews.set(previewUrl, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{font:14px/1.9 system-ui,sans-serif;background:white;color:#354663;margin:24px;overflow-wrap:anywhere}h1,h2,h3{color:#122444;line-height:1.5}a{color:#2563eb}img{max-width:100%;border-radius:6px}pre{padding:16px;border-radius:7px;overflow:auto}code{font-family:Consolas,monospace;font-size:12px}blockquote{border-left:3px solid #2671ed;padding-left:16px;color:#62748b}table{border-collapse:collapse}td,th{border:1px solid #dae3f0;padding:7px}hr{border:0;border-top:1px solid #dae3f0}</style></head><body>${rendered.code}</body></html>`);
           if (previews.size > 10) previews.delete(previews.keys().next().value);
           return json({ html: rendered.code, previewUrl });
         }
@@ -113,7 +114,7 @@ export function createAdmin({ root = path.resolve(directory, '..'), publisher = 
       if (!['GET', 'HEAD'].includes(request.method)) fail('不支持的请求方法。', 405);
       let target;
       if (route === '/') target = path.join(directory, 'ui/index.html');
-      else if (['/app.js', '/styles.css'].includes(route)) target = path.join(directory, 'ui', route.slice(1));
+      else if (['/app.js', '/views.js', '/choices.js', '/styles.css'].includes(route)) target = path.join(directory, 'ui', route.slice(1));
       else {
         const name = decodeURIComponent(route.slice(1)); relativeName(name);
         target = await safePath(root, `public/${name}`);

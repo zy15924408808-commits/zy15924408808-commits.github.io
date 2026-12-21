@@ -1,0 +1,91 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import Icon from '../components/Icon.astro';
+import Lightbox from '../components/Lightbox.astro';
+import type { MarkdownHeading } from 'astro';
+import '../styles/reading.css';
+interface Props {
+  kind: 'blog' | 'projects' | 'playground' | 'life';
+  returnTo?: { href: string; label: string };
+  title: string;
+  description?: string;
+  headings: MarkdownHeading[];
+}
+const { kind, title, description, headings, returnTo } = Astro.props;
+const project = kind === 'projects';
+const toc = headings.filter((h) => h.depth <= 3 && !(project && h.depth === 1));
+---
+
+<BaseLayout title={title} description={description}>
+  <div class:list={['wrap page document', { 'with-toc': toc.length > 1, 'project-doc': project }]}>
+    <article>
+      <a class="return" href={returnTo?.href ?? `/${kind}`}
+        ><Icon name="back" />返回{returnTo?.label ?? '工程项目'}</a
+      >
+      <header class="document-head">
+        <h1>{title}</h1>
+        <slot name="meta" />
+      </header>
+      <slot name="gallery" />
+      {
+        toc.length > 1 && (
+          <details class="mobile-toc">
+            <summary>目录</summary>
+            {toc.map((h) => (
+              <a class:list={{ sub: h.depth === 3 }} href={`#${h.slug}`}>
+                {h.text}
+              </a>
+            ))}
+          </details>
+        )
+      }
+      <div class="prose-tech"><slot /></div>
+      <slot name="after" />
+    </article>
+    {
+      toc.length > 1 && (
+        <aside class="toc">
+          <h2>目录</h2>
+          <nav aria-label="文章目录">
+            {toc.map((h) => (
+              <a class:list={{ sub: h.depth === 3 }} href={`#${h.slug}`}>
+                {h.text}
+              </a>
+            ))}
+          </nav>
+        </aside>
+      )
+    }
+  </div>
+  <Lightbox />
+</BaseLayout>
+<script>
+  let cleanup: (() => void) | undefined;
+  document.addEventListener('astro:page-load', () => {
+    cleanup?.();
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('.toc a')];
+    if (!links.length) return;
+    const headings = links.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1))));
+    let current = -1;
+    function update() {
+      let index = 0;
+      headings.forEach((h, i) => {
+        if (h && h.getBoundingClientRect().top <= 126) index = i;
+      });
+      if (current === index) return;
+      links[current]?.removeAttribute('aria-current');
+      current = index;
+      const link = links[index];
+      link.setAttribute('aria-current', 'location');
+      const menu = link.parentElement!;
+      if (
+        link.offsetTop < menu.scrollTop ||
+        link.offsetTop + link.offsetHeight > menu.scrollTop + menu.clientHeight
+      )
+        menu.scrollTop = link.offsetTop - menu.clientHeight / 3;
+    }
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    cleanup = () => window.removeEventListener('scroll', update);
+  });
+</script>

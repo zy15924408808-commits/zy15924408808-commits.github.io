@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, basename } from 'node:path';
+import { load, JSON_SCHEMA } from 'js-yaml';
 import { visit } from 'unist-util-visit';
 
 /**
@@ -24,8 +27,34 @@ function toSlug(text) {
 
 const WIKILINK = /(!?)\[\[([^\]]+)\]\]/g;
 
+// Obsidian 中允许链接到还没写的笔记；网站上只给公开文章生成可点击的链接。
+// 只在当前 Markdown 确实含有笔记双链时读取索引，不跨构建缓存草稿状态。
+function publicNotes() {
+  const root = join(process.cwd(), 'src/content/blog');
+  const notes = new Map();
+  let names;
+  try {
+    names = readdirSync(root, { recursive: true, encoding: 'utf8' });
+  } catch (error) {
+    if (error.code === 'ENOENT') return notes;
+    throw error;
+  }
+  for (const name of names) {
+    if (!name.endsWith('.md') || name.split(/[\\/]/).some((part) => part.startsWith('.'))) continue;
+    const raw = readFileSync(join(root, name), 'utf8');
+    const yaml = raw.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+    const data = yaml && load(yaml[1], { schema: JSON_SCHEMA });
+    if (!data || data.draft) continue;
+    const slug = toSlug(basename(name, '.md'));
+    notes.set(slug, slug);
+    if (data.title) notes.set(toSlug(data.title), slug);
+  }
+  return notes;
+}
+
 export function remarkObsidian() {
   return (tree) => {
+    let notes;
     visit(tree, 'text', (node, index, parent) => {
       if (!parent || index === null) return;
       const value = node.value;
@@ -51,18 +80,25 @@ export function remarkObsidian() {
           // 图片
           children.push({
             type: 'image',
-            url: IMAGE_BASE + targetRaw,
+            // 兼容旧笔记将 .png 写为 .pgn 的附件引用，不修改原文。
+            url: IMAGE_BASE + targetRaw.replace(/\.pgn$/i, '.png'),
             alt: labelRaw ?? targetRaw,
             title: null,
           });
         } else {
           // 内部链接
           const label = labelRaw ?? targetRaw;
-          children.push({
-            type: 'link',
-            url: `/blog/${toSlug(targetRaw)}`,
-            children: [{ type: 'text', value: label }],
-          });
+          notes ??= publicNotes();
+          const slug = notes.get(toSlug(targetRaw.replace(/\.md$/i, '')));
+          children.push(
+            slug
+              ? {
+                  type: 'link',
+                  url: `/blog/${slug}`,
+                  children: [{ type: 'text', value: label }],
+                }
+              : { type: 'text', value: label },
+          );
         }
 
         lastIndex = start + full.length;

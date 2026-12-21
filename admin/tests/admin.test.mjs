@@ -51,6 +51,51 @@ test('上传校验真实文件类型、保持同名素材不被覆盖',async t =
   await assert.rejects(store.upload({bucket:'projects',name:'x.svg',base64:png}),/请选择/);
   await assert.rejects(store.upload({bucket:'../../',name:'x.png',base64:png}),/未知/);
 });
+test('简历只在保存时生效；替换和移除会将旧版移出公开目录并备份',async t => {
+  const {root,store} = await fixture(t);
+  const pdf = (text) => ({name:'私人文件名.pdf',base64:Buffer.from('%PDF-1.7\n'+text).toString('base64')});
+  const initial = await store.readSettings();
+  await store.saveSettings(initial.data,initial.version,pdf('version 1'));
+  const first = await store.readSettings();
+  assert.match(first.data.site.resume,/^resumes\/wind-[a-f0-9-]+\.pdf$/);
+  const old = path.join(root,'public',first.data.site.resume);
+  assert.equal(await fs.readFile(old,'utf8'),'%PDF-1.7\nversion 1');
+  await assert.rejects(store.saveSettings(initial.data,initial.version,pdf('stale')),/其他窗口/);
+  await assert.rejects(store.saveSettings(first.data,first.version,{...pdf('bad'),base64:'bm90IGEgcGRm'}),/不符/);
+  assert.equal((await store.media()).length,1);
+  await store.saveSettings(first.data,first.version,pdf('version 2'));
+  const second = await store.readSettings();
+  assert.notEqual(first.data.site.resume,second.data.site.resume);
+  await assert.rejects(fs.access(old),{code:'ENOENT'});
+  assert.equal((await store.media()).length,1);
+  second.data.site.resume = '';
+  await store.saveSettings(second.data,second.version);
+  assert.equal((await store.readSettings()).data.site.resume,'');
+  assert.equal((await store.media()).length,0);
+  assert.equal((await walk(path.join(root,'.admin-backups'))).filter(f => f.endsWith('.pdf')).length,2);
+});
+test('简历配置保存失败会回滚文件，素材库原件不随切换而删除',async t => {
+  const {store} = await fixture(t);
+  const pdf = {name:'简历.pdf',base64:Buffer.from('%PDF-1.7\n').toString('base64')};
+  const asset = await store.upload({bucket:'resumes',...pdf});
+  const initial = await store.readSettings();
+  initial.data.site.resume = 'resumes/missing.pdf';
+  await assert.rejects(store.saveSettings(initial.data,initial.version),/简历文件不存在/);
+  initial.data.site.resume = asset.relative;
+  await store.saveSettings(initial.data,initial.version);
+  const selected = await store.readSettings();
+  await store.saveSettings(selected.data,selected.version,pdf);
+  const before = await store.readSettings();
+  const save = store.save.bind(store);
+  store.save = async (target,...args) => {
+    if (target === 'src/data/site.json') throw new Error('写入失败');
+    return save(target,...args);
+  };
+  await assert.rejects(store.saveSettings(before.data,before.version,pdf),/写入失败/);
+  assert.deepEqual(await store.readSettings(),before);
+  const files = (await store.media()).map(x => `resumes/${x.name}`);
+  assert.deepEqual(files.sort(),[asset.relative,before.data.site.resume].sort());
+});
 async function waitJob(publisher) {
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) { if (publisher.job.state !== 'running') return publisher.job; await new Promise(r => setTimeout(r,20)); }
@@ -143,4 +188,54 @@ test('HTTP 接口要求本机 Host、同源和令牌；支持已有 Markdown 与
   const preview = await render.json(); assert.equal(render.status,200); assert.match(preview.html,/<h2/); assert.match(preview.html,/blog-assets/); assert.match(preview.html,/printf/);
   const frame = await fetch(base+preview.previewUrl); assert.equal(frame.status,200); assert.match(frame.headers.get('content-security-policy'),/^sandbox;/); assert.match(await frame.text(),/<style>/);
   const html = await fetch(base); assert.match(html.headers.get('content-security-policy'),/frame-ancestors 'none'/); assert.match(await html.text(),/CONTENT STUDIO/);
+});
+
+// 博客子栏目与技术分类是独立字段；旧文默认值由前台和编辑器在读取时补齐。
+test('技术笔记兼容旧文件，切换为 Debug 日记不改路径或分类，保留子栏目网址', async t => {
+  const {store} = await fixture(t);
+  const input = {...example, data:{...example.data, category:'FreeRTOS'}};
+  await store.writeContent(input);
+  const saved = await store.readContent('blog',input.path);
+  assert.equal(saved.data.section, undefined);
+  await assert.rejects(store.writeContent({...saved,data:{...saved.data,section:'life'}}), /博客栏目/);
+  await store.writeContent({...saved,data:{...saved.data,section:'debug'}});
+  const result = await store.readContent('blog',input.path);
+  assert.equal(result.data.section, 'debug');
+  assert.equal(result.data.category, 'FreeRTOS');
+  assert.equal(result.body, example.body);
+  for (const path of ['Debug.md', '分类/notes.md']) {
+    await assert.rejects(store.writeContent({...example, path}), /栏目网址/);
+  }
+});
+
+test('自定义选项按栏目保存在本机，去重、移除不影响文章和站点配置', async t => {
+  const {root,store} = await fixture(t);
+  const settings = await store.readSettings();
+  const version = await store.writeContent(example);
+  const choice = {collection:'blog',field:'tags',value:' STM32 '};
+  await store.changeChoice(choice);
+  await store.changeChoice({...choice,value:'STM32'});
+  await store.changeChoice({...choice,field:'category',value:'C/C++'});
+  await store.changeChoice({...choice,field:'description',value:'记录串口调试过程。'});
+  await store.changeChoice({...choice,collection:'life',value:'旅行'});
+  const next = new Store(root);
+  const {data} = await next.readChoices();
+  assert.deepEqual(data.blog, {tags:['STM32'],category:['C/C++'],description:['记录串口调试过程。']});
+  assert.deepEqual(data.life.tags, ['旅行']);
+  assert.deepEqual((await next.changeChoice({...choice,remove:true})).blog.tags, []);
+  assert.equal((await store.readContent('blog',example.path)).version, version);
+  assert.deepEqual(await store.readSettings(),settings);
+  await assert.rejects(store.changeChoice({...choice,value:' '}),/不能为空/);
+  await assert.rejects(store.changeChoice({...choice,field:'other'}),/选项类型/);
+  await assert.rejects(store.changeChoice({...choice,collection:'awards'}),/选项类型/);
+});
+
+test('标签选择合并中英文逗号、未回车的输入并去重，分类可读取旧目录', async () => {
+  const {readTags, suggestions} = await import('../ui/choices.js');
+  const form = new FormData();
+  form.append('tags-selected','STM32');
+  form.set('tags','STM32, 串口，C++，串口');
+  assert.deepEqual(readTags(form,'tags'),['STM32','串口','C++']);
+  assert.deepEqual(suggestions([example, {...example,data:{category:'调试'}},example],'category'), ['嵌入式','调试']);
+  assert.deepEqual(suggestions([example,example],'tags'), ['STM32']);
 });

@@ -1,0 +1,40 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { blogSections, postCategory, postUrl, fmtDate } from '../utils/blog';
+import Icon from './Icon.astro';
+interface Props {
+  posts: CollectionEntry<'blog'>[];
+  compact?: boolean;
+}
+const { posts, compact = false } = Astro.props;
+---
+
+<ul class:list={['post-list', { 'post-short': compact }]}>
+  {
+    posts.map((post) => {
+      const { title, description, tags, date, section } = post.data;
+      const category = postCategory(post);
+      return (
+        <li
+          data-entry={[title, description, category, blogSections[section], ...tags].join(' ').toLowerCase()}
+          data-kind={category}
+        >
+          <a href={postUrl(post)}>
+            <time datetime={date.toISOString()}>{fmtDate(date)}</time>
+            <div class="post-body">
+              {section === 'debug' && <span class="debug-mark">Debug</span>}
+              <strong>{title}</strong>
+              {!compact && description && <p>{description}</p>}
+              {!compact && tags.length > 0 && <small>{tags.map((t) => `#${t}`).join('　')}</small>}
+            </div>
+            <>
+              <span>{category}</span>
+              <Icon name="next" size={16} />
+            </>
+          </a>
+        </li>
+      );
+    })
+  }
+</ul>
+{!posts.length && <p class="empty">暂无公开文章。</p>}

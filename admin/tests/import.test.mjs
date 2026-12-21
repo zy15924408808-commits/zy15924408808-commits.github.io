@@ -137,3 +137,34 @@ test('项目正文和封面共用图片只复制一次，已有封面保留、�
   const missing = await importArticle(store,{...source,text:'---\nimage: missing.png\n---\n# 缺图\n',assets:[],allowMissing:true});
   assert.equal((await store.readContent('projects',missing.path)).data.image,undefined);
 });
+
+test('导入技术博客默认是笔记，尊重原栏目和显式选择，遇到栏目名自动另存', async t => {
+  const {store} = await fixture(t);
+  const source = {...article, name:'debug.md',text:'---\nsection: debug\ncategory: FreeRTOS\n---\n# 现象'};
+  assert.equal((await prepareImport(store,article)).data.section,'notes');
+  assert.equal((await prepareImport(store,{...source,section:'notes'})).data.section,'notes');
+  const result = await importArticle(store,source);
+  assert.equal(result.path,'debug-2.md');
+  const {data} = await store.readContent('blog',result.path);
+  assert.equal(data.section,'debug');
+  assert.equal(data.category,'FreeRTOS');
+  assert.equal(data.draft,true);
+});
+
+test('创客作品和生活记录独立导入、上传封面、保存草稿，不混入博客', async t => {
+  const {store} = await fixture(t);
+  const text = '---\nimage: cover.png\ntags: 自制,手工\ndraft: false\n---\n# 记录\n\n![封面](cover.png)';
+  for (const collection of ['playground','life']) {
+    const result = await importArticle(store,{...article,collection,text,assets:[{path:'cover.png',base64:png}]});
+    assert.equal(result.images,1);
+    assert.equal(result.path,article.name);
+    const saved = await store.readContent(collection,result.path);
+    assert.equal(saved.data.draft,true);
+    assert.deepEqual(saved.data.tags,['自制','手工']);
+    assert.ok(saved.body.includes('/blog-assets/'+saved.data.image));
+    await assert.rejects(store.writeContent({...saved,data:{...saved.data,date:''}}),/有效日期/);
+    await store.writeContent({...saved,data:{...saved.data,draft:false}});
+    assert.equal((await store.listContent(collection))[0].data.draft,false);
+  }
+  assert.equal((await store.listContent('blog')).length,0);
+});

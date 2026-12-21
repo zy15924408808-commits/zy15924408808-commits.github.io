@@ -1,89 +1,111 @@
 ---
-import { nav, site } from '../config';
+import { site, nav } from '../config';
+import { blogSections } from '../utils/blog';
+import Icon from './Icon.astro';
 import ThemeToggle from './ThemeToggle.astro';
-
-const path = Astro.url.pathname;
-const isActive = (href: string) =>
-  href === '/' ? path === '/' : path.startsWith(href);
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+function active(href: string) {
+  const link = href.replace(/\/$/, '') || '/';
+  return (
+    path === link ||
+    path.startsWith(link + '/') ||
+    (link === '/blog' && /^\/(tags|categories)(\/|$)/.test(path))
+  );
+}
 ---
 
-<header class="site-header sticky top-0 z-50 border-b border-line bg-bg/80 backdrop-blur-md">
-  <nav class="site-container flex items-center justify-between py-4">
-    <a href="/" class="group flex items-center gap-2 font-mono text-sm font-semibold">
-      <span class="brand-symbol" aria-hidden="true">{Array.from(site.name)[0]?.toLowerCase()}<span>.</span></span>
-      <span class="text-ink group-hover:text-accent transition-colors">{site.name}</span>
-    </a>
-
-    <!-- 桌面端导航 -->
-    <div class="flex items-center gap-2">
-      <ul class="hidden md:flex items-center gap-1 text-sm">
-        {nav.map((item) => (
-          <li>
-            <a
-              href={item.href}
-              class:list={[
-                'rounded-md px-3 py-1.5 transition-colors',
-                isActive(item.href)
-                  ? 'text-accent bg-accent/10'
-                  : 'text-ink-dim hover:text-ink hover:bg-bg-soft',
-              ]}
-            >
-              {item.label}
-            </a>
-          </li>
-        ))}
-      </ul>
-      <ThemeToggle />
-    <!-- 移动端汉堡按钮 -->
-    <button
-      id="mobile-menu-btn"
-      class="md:hidden p-2 text-ink hover:text-accent transition-colors"
-      aria-label="展开导航菜单"
-      aria-expanded="false"
-      aria-controls="mobile-menu"
+<header class="site-head">
+  <div class="wrap head-row">
+    <a class="brand" href="/"
+      ><img width="39" height="35" alt="" src="/favicon.svg" /><span>{site.name}</span></a
     >
-      <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
-      </svg>
-    </button>
-    </div>
-  </nav>
-
-  <!-- 移动端菜单 -->
-  <div id="mobile-menu" class="hidden md:hidden border-t border-line bg-bg/95 backdrop-blur-md">
-    <ul class="mx-auto max-w-5xl px-6 py-4 space-y-1">
-      {nav.map((item) => (
-        <li>
+    <nav id="main-nav" aria-label="主导航">
+      {
+        nav.map(({ label, href }) =>
+          href.replace(/\/$/, '') === '/blog' ? (
+            <div class="blog-nav">
+              <a href={href} aria-current={active(href) ? 'page' : undefined}>
+                {label}
+              </a>
+              <button
+                type="button"
+                aria-label="展开博客栏目"
+                aria-controls="blog-links"
+                aria-expanded="false"
+                class="blog-toggle"
+              >
+                <Icon name="next" size={15} />
+              </button>
+              <div id="blog-links">
+                {Object.entries(blogSections).map(([key, text]) => (
+                  <a href={`/blog/${key}`} aria-current={active(`/blog/${key}`) ? 'page' : undefined}>
+                    {text}
+                  </a>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <a href={href} aria-current={active(href) ? 'page' : undefined}>
+              {label}
+            </a>
+          ),
+        )
+      }
+    </nav>
+    <div class="head-tools">
+      {
+        site.social.github && (
           <a
-            href={item.href}
-            class:list={[
-              'block rounded-md px-3 py-2 transition-colors',
-              isActive(item.href)
-                ? 'text-accent bg-accent/10'
-                : 'text-ink-dim hover:text-ink hover:bg-bg-soft',
-            ]}
+            class="tool"
+            href={site.social.github}
+            aria-label="GitHub 主页"
+            target="_blank"
+            rel="noopener noreferrer"
           >
-            {item.label}
+            <Icon name="github" size={21} />
           </a>
-        </li>
-      ))}
-    </ul>
+        )
+      }
+      <ThemeToggle />
+      <button id="menu" class="tool" aria-expanded="false" aria-controls="main-nav" aria-label="切换导航"
+        ><Icon name="menu" size={23} /><Icon name="close" size={23} /></button
+      >
+    </div>
   </div>
 </header>
-
 <script>
-  document.addEventListener('astro:page-load', () => {
-    const btn = document.getElementById('mobile-menu-btn');
-    const menu = document.getElementById('mobile-menu');
-    btn?.addEventListener('click', () => {
-      menu?.classList.toggle('hidden');
-      btn.setAttribute('aria-expanded', String(!menu?.classList.contains('hidden')));
-    });
-    menu?.querySelectorAll('a').forEach(link => {
-      link.addEventListener('click', () => {
-        menu.classList.add('hidden');
-        btn?.setAttribute('aria-expanded', 'false');
-      });
-    });
+  function closeBlog() {
+    document.querySelector('.blog-toggle')?.setAttribute('aria-expanded', 'false');
+  }
+  document.addEventListener('click', (e) => {
+    const el = e.target as Element;
+    const submenu = el.closest('.blog-toggle');
+    if (submenu) {
+      submenu.setAttribute('aria-expanded', String(submenu.getAttribute('aria-expanded') !== 'true'));
+      return;
+    }
+    closeBlog();
+    const menu = document.querySelector('#menu');
+    menu?.setAttribute(
+      'aria-expanded',
+      String(!!el.closest('#menu') && menu.getAttribute('aria-expanded') !== 'true'),
+    );
+  });
+  document.addEventListener('focusin', (e) => {
+    if (!(e.target as Element).closest('.blog-nav')) closeBlog();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const toggle = document.querySelector<HTMLButtonElement>('.blog-toggle[aria-expanded=true]');
+    if (toggle) {
+      closeBlog();
+      toggle.focus();
+      return;
+    }
+    const menu = document.querySelector<HTMLButtonElement>('#menu[aria-expanded=true]');
+    if (menu) {
+      menu.setAttribute('aria-expanded', 'false');
+      menu.focus();
+    }
   });
 </script>
