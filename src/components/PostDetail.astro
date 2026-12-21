@@ -1,6 +1,7 @@
 ---
 import Reading from '../layouts/Reading.astro';
 import Icon from './Icon.astro';
+import RelatedContent from './RelatedContent.astro';
 import { type Post, archiveKey, blogSections, journals, postUrl, postCategory } from '../utils/blog';
 interface Props {
   post: Post;
@@ -46,6 +47,7 @@ const minutes = Math.max(1, Math.round(post.body.replace(/\s/g, '').length / 350
   }
   <Content />
   <Fragment slot="after">
+    {blog && <RelatedContent entry={post} />}
     <nav class="sibling-links">
       {
         newer && (

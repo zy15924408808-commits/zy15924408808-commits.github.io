@@ -329,6 +329,9 @@ async function saveEditor(form) {
   }
   if (c === 'projects') {
     data.stack = readTags(f, 'stack');
+    const related = f.getAll('relatedPosts');
+    if (related.length) data.relatedPosts = related;
+    else delete data.relatedPosts;
     for (const key of ['repo', 'link']) {
       if (f.get(key).trim()) data[key] = f.get(key).trim();
       else delete data[key];
@@ -755,6 +758,14 @@ document.addEventListener('submit', async (event) => {
 });
 document.addEventListener('input', (event) => {
   const el = event.target;
+  if (el.id === 'related-search') {
+    const search = el.value.trim().toLowerCase();
+    const rows = $$('.related-option');
+    // 过滤只隐藏选项，不重建复选框；搜索前的勾选也会随表单保存。
+    for (const row of rows) row.hidden = !row.dataset.keywords.includes(search);
+    $('#related-empty').hidden = rows.some((row) => !row.hidden);
+    return;
+  }
   if (el.id !== 'summary-preset' && el.name !== 'resumeUpload' && el.closest('#settings-form,#editor-form')) dirty();
   if (el.name === 'title') updatePath(el.value);
   if (el.name === 'path') el.dataset.custom = 'true';
@@ -770,6 +781,9 @@ document.addEventListener('input', (event) => {
   if (el.id === 'markdown-body') $('#word-count').textContent = `${el.value.replace(/\s/g, '').length} 字`;
 });
 document.addEventListener('change', (event) => {
+  if (event.target.id === 'related-search') return;
+  if (event.target.name === 'relatedPosts')
+    $('#related-count').textContent = `已选 ${$$('[name=relatedPosts]:checked').length} 篇`;
   if (event.target.name === 'resumeUpload') return changeResume('upload');
   if (event.target.name === 'resume') return changeResume('choose');
   if (event.target.name === 'image') updateCover(event.target.value.trim());
@@ -844,6 +858,7 @@ $('#preview-site').addEventListener('click', async () => {
   }
 });
 document.addEventListener('keydown', (event) => {
+  if (event.target.id === 'related-search' && event.key === 'Enter' && !event.isComposing) event.preventDefault();
   if (event.key === 'Escape' && !$('#modal').open) toggleMenu(false);
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     const form = $('#editor-form,#settings-form');

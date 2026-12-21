@@ -313,6 +313,40 @@ export function createViews(state) {
   function draftHelp(draft) {
     return draft ? '前台不显示，源文件仍会提交到仓库。' : '保存并发布后会展示在网站上。';
   }
+  function relatedPostsPanel(relatedPosts = []) {
+    // 文件名在技术博客中唯一，改文章标题、移动分类文件夹不会丢失关联。
+    const namesInFile = Array.isArray(relatedPosts) ? relatedPosts : [relatedPosts];
+    const selected = new Set(namesInFile.filter((name) => typeof name === 'string' && name));
+    const posts = state.content.blog
+      .filter((entry) => !entry.error)
+      .sort((a, b) => String(b.data.date).localeCompare(String(a.data.date)));
+    const byName = new Map(posts.map((post) => [post.path.split('/').pop(), post]));
+    const names = new Set([...selected, ...byName.keys()]);
+    if (!names.size)
+      return panel('关联博客', '<p class="form-note">还没有文章。先到「技术博客」新建一篇吧。</p>');
+    const rows = [...names].map((name) => {
+      const post = byName.get(name);
+      const title = post?.data.title || name;
+      const section = post ? titles[sectionOf(post)] : '';
+      const status = !post ? '未找到' : post.data.draft ? '草稿' : post.data.section === 'debug' ? section : '';
+      const keywords = [title, name, section, status, ...(post ? [cat(post), post.data.tags] : [])].join(' ');
+      return `<label class="related-option" data-keywords="${esc(keywords.toLowerCase())}" title="${esc(post?.path || '文章不存在或无法读取，取消勾选可移除关联')}">
+        <input type="checkbox" name="relatedPosts" value="${esc(name)}" ${selected.has(name) ? 'checked' : ''}>
+        <span>${esc(title)}</span>${status ? `<small>${esc(status)}</small>` : ''}
+      </label>`;
+    });
+    return panel(
+      '关联博客',
+      `<div class="related-picker">
+        ${searchField('related-search', '', '搜索标题、分类或标签')}
+        <div class="related-options" role="group" aria-label="关联博客">${rows.join('')}</div>
+        <p id="related-empty" class="form-note" hidden>没有匹配的文章。</p>
+        <p class="field-hint">项目和博客会互相链接。草稿公开后才显示。</p>
+      </div>`,
+      '',
+      `<span id="related-count" role="status">已选 ${selected.size} 篇</span>`,
+    );
+  }
   function coverPanel(c, image) {
     const folder = coverFolder(c);
     return panel(
@@ -360,6 +394,7 @@ export function createViews(state) {
     ${c === 'awards' ? panel('获奖信息', `<div class="fields">${properties(e)}</div>`) : writer}
     ${c === 'awards' ? `<details class="optional"><summary>备注与 Markdown 正文（可选）</summary>${extra}${writer}</details>` : ''}
   </div><aside class="stack">
+   ${c === 'projects' ? relatedPostsPanel(d.relatedPosts) : ''}
    ${c !== 'awards' ? panel(`${name}属性`, `<div class="stack">${properties(e)}${isArticle(c) ? extra : ''}</div>`) : ''}
    ${c !== 'blog' ? coverPanel(c, d.image) : ''}
   </aside></div>

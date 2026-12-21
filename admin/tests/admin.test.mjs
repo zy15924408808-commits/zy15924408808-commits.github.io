@@ -239,3 +239,48 @@ test('标签选择合并中英文逗号、未回车的输入并去重，分类�
   assert.deepEqual(suggestions([example, {...example,data:{category:'调试'}},example],'category'), ['嵌入式','调试']);
   assert.deepEqual(suggestions([example,example],'tags'), ['STM32']);
 });
+
+test('项目关联多篇博客和解除关联都只更新项目，不改动博客文件', async t => {
+  const {store} = await fixture(t);
+  const second = {...example, path:'调试/串口.md', data:{...example.data,title:'接收异常',section:'debug',draft:false}};
+  const firstVersion = await store.writeContent(example);
+  const secondVersion = await store.writeContent(second);
+  const data = {title:'天气时钟',description:'测试项目'};
+  const relatedPosts = ['first.md','串口.md'];
+  await store.writeContent({collection:'projects',path:'clock.md',data:{...data,relatedPosts},body:'项目正文',version:null});
+  const saved = await store.readContent('projects','clock.md');
+  assert.deepEqual(saved.data.relatedPosts,relatedPosts);
+  await store.writeContent({...saved,data});
+  const cleared = await store.readContent('projects','clock.md');
+  assert.equal(cleared.data.relatedPosts,undefined);
+  assert.equal(cleared.body,saved.body);
+  assert.equal((await store.readContent('blog',example.path)).version,firstVersion);
+  assert.equal((await store.readContent('blog',second.path)).version,secondVersion);
+});
+
+test('关联博客只接受 Markdown 文件名列表，不接受目录或其他格式', async t => {
+  const {store} = await fixture(t);
+  for (const relatedPosts of ['a.md',[null],['分类/a.md'],['../a.md'],['目录\\a.md'],['a.txt']]) {
+    const data = {title:'时钟',description:'简介',relatedPosts};
+    await assert.rejects(store.writeContent({collection:'projects',path:'clock.md',data,body:'',version:null}),/关联博客|文件/);
+  }
+  assert.deepEqual(await store.listContent('projects'),[]);
+});
+
+test('仅项目编辑页显示关联选项，预选草稿和缺失的博客，按文件名识别并转义标题', async () => {
+  const {createViews} = await import('../ui/views.js');
+  const note = {...example, data:{...example.data,title:'串口 <收发>'}};
+  const debug = {...example, path:'调试/second.md',data:{...example.data,title:'调试记录',draft:false,section:'debug'}};
+  const editor = {collection:'projects',data:{relatedPosts:['first.md','missing.md']},body:''};
+  const render = (entry,blog) => createViews({page:'editor',editor:entry,content:{blog}}).page();
+  const html = render(editor,[note,debug]);
+  assert.match(html,/已选 2 篇/);
+  assert.match(html,/value="first.md" checked/);
+  assert.match(html,/串口 &lt;收发&gt;<\/span><small>草稿/);
+  assert.match(html,/value="missing.md" checked/);
+  assert.match(html,/未找到/);
+  assert.match(html,/调试记录<\/span><small>Debug日记/);
+  assert.doesNotMatch(html,/value="second.md" checked/);
+  assert.match(render({...editor,data:{}},[]),/还没有文章/);
+  assert.doesNotMatch(render(example,[note,debug]),/关联博客/);
+});

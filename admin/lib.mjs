@@ -59,7 +59,16 @@ export function validateContent(collection, data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new AdminError('内容属性格式错误。');
   requiredString(data.title, '标题', 300);
   for (const key of ['description', 'category', 'image', 'repo', 'link', 'issuer', 'level']) optionalString(data[key], key);
-  if (collection === 'projects') requiredString(data.description, '项目简介');
+  if (collection === 'projects') {
+    requiredString(data.description, '项目简介');
+    if (data.relatedPosts !== undefined) {
+      if (!Array.isArray(data.relatedPosts)) throw new AdminError('关联博客必须是文件名列表。');
+      for (const name of data.relatedPosts) {
+        if (typeof name !== 'string' || name.includes('/')) throw new AdminError('关联博客只需填写博客文件名。');
+        relativeName(name, '.md');
+      }
+    }
+  }
   if (collection === 'blog' && data.section !== undefined && !blogSections.includes(data.section)) throw new AdminError('博客栏目请选择技术笔记或 Debug日记。');
   if (articles.includes(collection)) { date(data.date, true); if (data.draft !== undefined && typeof data.draft !== 'boolean') throw new AdminError('草稿状态格式错误。'); }
   if (collection === 'awards') date(data.date);

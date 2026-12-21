@@ -2,6 +2,7 @@
 import Reading from '../../layouts/Reading.astro';
 import Icon from '../../components/Icon.astro';
 import ProjectArtwork from '../../components/ProjectArtwork.astro';
+import RelatedContent from '../../components/RelatedContent.astro';
 import { sortedProjects, projectMedia } from '../../utils/projects';
 export async function getStaticPaths() {
   const projects = await sortedProjects();
@@ -51,14 +52,17 @@ const { Content, headings } = await project.render();
     )
   }
   <Content />
-  {
-    next && (
-      <nav slot="after" class="sibling-links">
-        <a href={`/projects/${next.slug}`}>
-          下一个项目　{next.data.title}
-          <Icon name="arrow" />
-        </a>
-      </nav>
-    )
-  }
+  <Fragment slot="after">
+    <RelatedContent entry={project} />
+    {
+      next && (
+        <nav class="sibling-links">
+          <a href={`/projects/${next.slug}`}>
+            下一个项目　{next.data.title}
+            <Icon name="arrow" />
+          </a>
+        </nav>
+      )
+    }
+  </Fragment>
 </Reading>

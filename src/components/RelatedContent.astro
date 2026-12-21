@@ -1,0 +1,82 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { blogSections, postUrl, publishedPosts } from '../utils/blog';
+import { type Project, sortedProjects } from '../utils/projects';
+import Icon from './Icon.astro';
+
+type BlogPost = CollectionEntry<'blog'>;
+interface Props {
+  entry: Project | BlogPost;
+}
+
+// 用文件名匹配，但链接始终由当前内容的真实网址生成，不拼接标题或文件名。
+function related(project: Project, post: BlogPost) {
+  return project.data.relatedPosts.includes(post.id.split('/').pop()!);
+}
+const { entry } = Astro.props;
+const projectPage = entry.collection === 'projects';
+const heading = projectPage ? '相关技术博客' : '应用于以下项目';
+const links = projectPage
+  ? (entry.data.relatedPosts.length ? await publishedPosts() : [])
+      .filter((post) => related(entry, post))
+      .map((post) => ({ href: postUrl(post), title: post.data.title, label: blogSections[post.data.section] }))
+  : (await sortedProjects())
+      .filter((project) => related(project, entry))
+      .map((project) => ({ href: `/projects/${project.slug}`, title: project.data.title, label: '' }));
+---
+
+{
+  links.length > 0 && (
+    <section class="related-content" aria-label={heading}>
+      <h2><Icon name={projectPage ? 'book' : 'box'} size={20} />{heading}</h2>
+      <ul>
+        {links.map(({ href, title, label }) => (
+          <li>
+            <a href={href}>
+              <span>{title}</span>
+              {label && <small>{label}</small>}
+              <Icon name="next" size={16} />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+<style>
+  .related-content {
+    margin-top: 44px;
+    padding: 20px clamp(16px, 3vw, 24px) 8px;
+    background: var(--wash);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  h2, a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  h2 {
+    margin-bottom: 8px;
+    font-size: 18px;
+  }
+  li + li {
+    border-top: 1px solid var(--line);
+  }
+  a {
+    padding: 12px 0;
+    font-size: 15px;
+    color: var(--text);
+  }
+  span {
+    margin-right: auto;
+  }
+  small {
+    white-space: nowrap;
+    color: var(--muted);
+  }
+  a:hover, a:focus-visible, h2 :global(.icon) {
+    color: var(--accent);
+  }
+</style>
